@@ -39,45 +39,52 @@ const ItemsTable = ({ setWarningMsg }) => {
   const handleItemSelection = (index, item, event) => {
     setWarningMsg("");
     const { checked } = event.target;
-    const updatedItem = { ...item };
+    let newItems = [...returnsItems];
 
-    if (checked && (item.U_RemainingOpenQty === null || item.U_RemainingOpenQty > 0)) {
-      updatedItem.isSelectedForReturn = true;
+    const toggleItem = (targetItem) => {
+      const updatedItem = { ...targetItem };
+      if (checked && (targetItem.U_RemainingOpenQty === null || targetItem.U_RemainingOpenQty > 0)) {
+        updatedItem.isSelectedForReturn = true;
 
-      const quantity = item.U_RemainingOpenQty ?? item.Quantity;
-      updatedItem.Quantity = quantity;
-      updatedItem.InvoiceQuantity = quantity;
+        const quantity = targetItem.U_RemainingOpenQty ?? targetItem.Quantity;
+        updatedItem.Quantity = quantity;
+        updatedItem.InvoiceQuantity = quantity;
 
-      const baseUnitPrice = parseFloat(item.LineTotal) / parseFloat(item.Quantity) || 0;
-      // Calculate Unit Price based on config (VIP or VEP)
-      // If Gross Price is enabled, we need to add tax to the base unit price (which is usually excl. tax in LineTotal)
-      // Assuming LineTotal is Excl. Tax.
-      let displayUnitPrice = baseUnitPrice;
+        const baseUnitPrice = parseFloat(targetItem.LineTotal) / parseFloat(targetItem.Quantity) || 0;
+        let displayUnitPrice = baseUnitPrice;
 
-      // FIX: Use Gross Price as the base for return calculation
-      if (isGrossPriceEnabled) {
-        const taxAmtPerUnit = baseUnitPrice * (item.TaxPercent / 100);
-        displayUnitPrice = baseUnitPrice + taxAmtPerUnit;
+        if (isGrossPriceEnabled) {
+          const taxAmtPerUnit = baseUnitPrice * (targetItem.TaxPercent / 100);
+          displayUnitPrice = baseUnitPrice + taxAmtPerUnit;
+        }
+
+        updatedItem.GRNChargingPercent = 0;
+        updatedItem.VEPUnitPrice = baseUnitPrice;
+        updatedItem.DisplayUnitPrice = displayUnitPrice;
+        updatedItem.DiscountAmount = 0;
+        updatedItem.TotalPrice = displayUnitPrice * quantity;
+        updatedItem[taxProp] = 0;
+      } else {
+        updatedItem.isSelectedForReturn = false;
+        updatedItem.GRNChargingPercent = 0;
+        updatedItem.DisplayUnitPrice = 0;
+        updatedItem.DiscountAmount = 0;
+        updatedItem.TotalPrice = 0;
+        updatedItem[taxProp] = 0;
       }
-      // Note: Tax is purposely NOT added to displayUnitPrice here because displayUnitPrice IS the Gross Price now
-      // and we will set taxProp to 0 below.
+      return updatedItem;
+    };
 
-      updatedItem.GRNChargingPercent = 0;
-      updatedItem.VEPUnitPrice = baseUnitPrice;
-      updatedItem.DisplayUnitPrice = displayUnitPrice;
-      updatedItem.DiscountAmount = 0; // Reset charging amount
-      updatedItem.TotalPrice = displayUnitPrice * quantity; // Total Price is now Gross * Qty
-      updatedItem[taxProp] = 0; // Tax set to 0
-    } else {
-      // FIX 1: Resetting EVERYTHING including tax when unchecked
-      updatedItem.isSelectedForReturn = false;
-      updatedItem.GRNChargingPercent = 0;
-      updatedItem.DisplayUnitPrice = 0;
-      updatedItem.DiscountAmount = 0;
-      updatedItem.TotalPrice = 0;
-      updatedItem[taxProp] = 0; // Tax is now safely reset
+    newItems[index] = toggleItem(newItems[index]);
+
+    if (item.DocTreeType === 'T' || item.DocTreeType === 'S') {
+      let childIndex = index + 1;
+      while (childIndex < newItems.length && newItems[childIndex].DocTreeType === 'I') {
+        newItems[childIndex] = toggleItem(newItems[childIndex]);
+        childIndex++;
+      }
     }
-    updateReturnsItem(index, updatedItem);
+    setReturnsItems(newItems);
   };
 
   /* ============================================================
@@ -142,24 +149,47 @@ const ItemsTable = ({ setWarningMsg }) => {
 
   const handleQuantityChange = (index, item, event) => {
     const value = event.target.value;
+    let newItems = [...returnsItems];
+
     if (value === "") {
-      const updatedItem = { ...item, Quantity: "" };
-      updateReturnsItem(index, updatedItem);
+      newItems[index] = { ...item, Quantity: "" };
+      setReturnsItems(newItems);
       return;
     }
-    // Force integer
+    
     const quantity = Math.floor(Number(value)) || 0;
     if (quantity > 0 && quantity <= item.InvoiceQuantity) {
       const updatedItem = { ...item, Quantity: quantity };
-      handleGRNChargingChange(index, updatedItem, updatedItem.GRNChargingPercent || 0);
+      newItems[index] = calculateItemGRN(updatedItem, updatedItem.GRNChargingPercent || 0);
+
+      if (item.DocTreeType === 'T' || item.DocTreeType === 'S') {
+        let childIndex = index + 1;
+        while (childIndex < newItems.length && newItems[childIndex].DocTreeType === 'I') {
+          const childItem = newItems[childIndex];
+          const newChildQty = Math.floor((childItem.InvoiceQuantity / item.InvoiceQuantity) * quantity);
+          const updatedChild = { ...childItem, Quantity: newChildQty };
+          newItems[childIndex] = calculateItemGRN(updatedChild, updatedChild.GRNChargingPercent || 0);
+          childIndex++;
+        }
+      }
+      setReturnsItems(newItems);
     }
   };
 
   const handleChange = (index, item, event) => {
     const { name, value } = event.target;
     if (value) {
-      const updatedItem = { ...item, [name]: value };
-      updateReturnsItem(index, updatedItem);
+      let newItems = [...returnsItems];
+      newItems[index] = { ...item, [name]: value };
+
+      if (item.DocTreeType === 'T' || item.DocTreeType === 'S') {
+        let childIndex = index + 1;
+        while (childIndex < newItems.length && newItems[childIndex].DocTreeType === 'I') {
+          newItems[childIndex] = { ...newItems[childIndex], [name]: value };
+          childIndex++;
+        }
+      }
+      setReturnsItems(newItems);
     }
   };
 
@@ -186,7 +216,7 @@ const ItemsTable = ({ setWarningMsg }) => {
         <tbody>
           {Array.isArray(returnsItems) && returnsItems.length > 0 &&
             returnsItems.map((item, key) => (
-              <tr key={item.LineNum} className={!item.isSelectedForReturn ? "text-muted" : ""}>
+              <tr key={item.LineNum} className={!item.isSelectedForReturn ? "text-muted" : ""} style={{ backgroundColor: item.DocTreeType === 'I' ? "#f2f2f2" : "transparent" }}>
                 <td>
                   {/* FIX 3: Restored safety check to show "NA" if no qty remains */}
                   {item.U_RemainingOpenQty === null || item.U_RemainingOpenQty > 0 ? (
@@ -195,6 +225,7 @@ const ItemsTable = ({ setWarningMsg }) => {
                       type="checkbox"
                       checked={item.isSelectedForReturn || false}
                       onChange={(e) => handleItemSelection(key, item, e)}
+                      disabled={item.DocTreeType === 'I'}
                     />
                   ) : "NA"}
                 </td>
@@ -218,18 +249,20 @@ const ItemsTable = ({ setWarningMsg }) => {
                     }}
                     value={item.Quantity}
                     onChange={(e) => handleQuantityChange(key, item, e)}
-                    disabled={!item.isSelectedForReturn}
+                    disabled={!item.isSelectedForReturn || item.DocTreeType === 'I'}
                   />
                 </td>
                 <td>
+                  {item.DocTreeType !== 'I' && (
                   <InputGroup size="sm">
                     <Input value={Number(item.DiscountPercent || 0).toFixed(2)} disabled />
                     <InputGroupAddon addonType="append"><InputGroupText>%</InputGroupText></InputGroupAddon>
                   </InputGroup>
+                  )}
                 </td>
 
                 {/* Cleaned up calculation - using stored value now */}
-                <td>{currencySymbols[systemCurrency]} {Number(item.DiscountAmount || 0).toFixed(2)}</td>
+                <td>{item.DocTreeType !== 'I' && `${currencySymbols[systemCurrency]} ${Number(item.DiscountAmount || 0).toFixed(2)}`}</td>
                 <td>
                   <ReturnReasonsDropdown
                     index={key}
@@ -237,14 +270,14 @@ const ItemsTable = ({ setWarningMsg }) => {
                     name="U_ReturnReason"
                     value={item.U_ReturnReason}
                     handleChange={handleChange}
-                    disabled={!item.isSelectedForReturn}
+                    disabled={!item.isSelectedForReturn || item.DocTreeType === 'I'}
                   />
                 </td>
-                <td>{currencySymbols[systemCurrency]} {Number(item.VEPUnitPrice || 0).toFixed(2)}</td>
+                <td>{item.DocTreeType !== 'I' && `${currencySymbols[systemCurrency]} ${Number(item.VEPUnitPrice || 0).toFixed(2)}`}</td>
                 <td>
-                  {currencySymbols[systemCurrency]} {
+                  {item.DocTreeType !== 'I' && `${currencySymbols[systemCurrency]} ${
                     Number(parseFloat(item.TotalPrice || 0) + parseFloat(item[taxProp] || 0)).toFixed(2)
-                  }
+                  }`}
                 </td>
               </tr>
             ))}

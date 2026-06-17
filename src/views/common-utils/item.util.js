@@ -2,7 +2,17 @@ import { getNetUnitPrice, getNetUnitPricebyRoundTotalPrice, getTaxAmount, getTax
 import { DEFAULT_TAX_CODE, DEFAULT_TAX_PERCENT, TOTAL_AMT_PRECISION } from "../../config/config.js";
 import { getCustomerSpecialPrice } from "../../helper/customer.js";
 import { getValidNumber, round } from "../../config/util.js";
+import api from "../../config/api-nodejs";
 
+const getBomChildren = async (fatherCode) => {
+  try {
+    const res = await api.get(`custom/bom/children/${fatherCode}`);
+    return res.data;
+  } catch (err) {
+    console.error("Failed to fetch BOM children:", err);
+    return [];
+  }
+};
 /**
  * Checks if the `itemsList` contains a Batch or Serial Item
  * @param {*} itemsList 
@@ -29,7 +39,7 @@ export const handleItemScan = async (selectedItem, addedItems, setItem, updateIt
   
   if(selectedItem) {
     let { ItemCode, ItemName, Price, Discount, BinAbsEntry, InvntryUom, WhsCode,
-      ManBtchNum, ManSerNum, ItmsGrpName, BinCode, PriceListName, PriceList, FCCCItem, SalesUOM, InvntItem, DiscApplied
+      ManBtchNum, ManSerNum, ItmsGrpName, BinCode, PriceListName, PriceList, FCCCItem, SalesUOM, InvntItem, DiscApplied, TreeType
      } = selectedItem;
 
     try {
@@ -88,14 +98,15 @@ export const handleItemScan = async (selectedItem, addedItems, setItem, updateIt
         NetUnitPrice: netUnitPrice, // Price per Qty after Discount & Tax
         ManBtchNum,
         ManSerNum,
-        PriceListName,
+        TreeType,
+        isNew: true, // Flag to indicate if this is a new item
         PriceList,
         FCCCItem,
         UomCode: SalesUOM,
         Pcs: 0,
         DiscApplied,
-        isNew: true, // Flag to indicate if this is a new item
-        InvntItem
+        InvntItem,
+        TreeType
       };
       
       // Calc. the Tax & Total Price based on the Qty
@@ -112,6 +123,43 @@ export const handleItemScan = async (selectedItem, addedItems, setItem, updateIt
 
       // Add the item to the `context``
       setItem(newItem);
+
+      if (TreeType === 'S') {
+        const children = await getBomChildren(ItemCode);
+        if (children && children.length > 0) {
+          children.forEach(child => {
+            const bomChildItem = {
+              ItemCode: child.ItemCode,
+              ItemName: child.ItemName,
+              Quantity: parseFloat(child.BomQuantity || 1) * newItem.Quantity,
+              BaseBomQuantity: parseFloat(child.BomQuantity || 1),
+              Price: 0,
+              PriceBeforDiscount: 0,
+              IsGrossLine: "N",
+              VatGroup: DEFAULT_TAX_CODE, // Or matching VatGroup
+              TaxPercent: 0,
+              Discount: 0,
+              DiscountAmount: 0,
+              MeasureUnit: child.InvntryUom,
+              FreeText: "",
+              ItmsGrpName: "",
+              WhsCode: WhsCode,
+              NetUnitPrice: 0,
+              ManBtchNum: child.ManBtchNum,
+              ManSerNum: child.ManSerNum,
+              isNew: true,
+              InvntItem: "Y",
+              isBomChild: true,           // <--- CRITICAL FLAG
+              parentItemCode: ItemCode,   // <--- LINK TO PARENT
+              TreeType: 'iIngredient',
+              TotalPrice: 0,
+              LineTotal: 0,
+              TotalPriceWithTax: 0,
+            };
+            setItem(bomChildItem); // Push to context
+          });
+        }
+      }
 
     }
     // When an item is scanned more than once, from the 2nd time onwards increment the Qty

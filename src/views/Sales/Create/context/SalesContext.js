@@ -112,7 +112,12 @@ export const SalesProvider = ({ children }) => {
     if(selectedTrx instanceof Object && !Array.isArray(selectedTrx)) {
       setCustomer(selectedTrx.data.customer);
       setWarehouseCode(selectedTrx.data.salesItems[0].WhsCode)
-      setItem(selectedTrx.data.salesItems);
+      const itemsWithBom = (selectedTrx.data.salesItems || []).map(item => ({
+        ...item,
+        isBomChild: item.isBomChild || false,
+        TreeType: item.TreeType || "N"
+      }));
+      setItem(itemsWithBom);
       setHeader(selectedTrx.data.salesHeader);
       setCustomerAddress(selectedTrx.data.customerAddress);
       setIsOneTimeCustomer(selectedTrx.data.isOneTimeCustomer);

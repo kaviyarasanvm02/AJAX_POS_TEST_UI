@@ -1011,7 +1011,7 @@ export default class BatchSerialItemsModal extends React.PureComponent {
                     {(Array.isArray(itemsList) && itemsList.length) ? (
                       itemsList.map((item, key) => {
                         //Show only the Batch & Serial items (hide Normal & Labor items)
-                        if (item.ManBtchNum === "Y" || item.ManSerNum === "Y" || item.InvntItem === "Y") {
+                        if (item.ManBtchNum === "Y" || item.ManSerNum === "Y") {
                           return (
                             <tr key={item.ItemCode}
                               className="neo-tr"

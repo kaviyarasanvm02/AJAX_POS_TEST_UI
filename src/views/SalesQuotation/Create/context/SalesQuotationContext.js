@@ -243,7 +243,12 @@ export const SalesQuotationProvider = ({ children }) => {
     const selectedTrx = await getParkedTrxs(id);
     if (selectedTrx instanceof Object && !Array.isArray(selectedTrx)) {
       setCustomer(selectedTrx.data.customer);
-      setItem(selectedTrx.data.salesQuotationItems);
+      const itemsWithBom = (selectedTrx.data.salesQuotationItems || []).map(item => ({
+        ...item,
+        isBomChild: item.isBomChild || false,
+        TreeType: item.TreeType || "N"
+      }));
+      setItem(itemsWithBom);
       setHeader(selectedTrx.data.salesQuotationHeader); // NOT setSalesHeader({})
       setCustomerAddress(selectedTrx.data.customerAddress);
       setIsOneTimeCustomer(selectedTrx.data.isOneTimeCustomer);

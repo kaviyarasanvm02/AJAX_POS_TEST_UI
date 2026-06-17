@@ -317,7 +317,9 @@ export const getDocumentLines = (
           .filter((num) => !isNaN(num))
       ) + 1;
 
-    const docLines = items.map((item, itemKey) => {
+    // SAP Service Layer requires the child items of a Sales BOM to be passed as 'iIngredient'
+    // immediately following the parent ('iSalesTree') in order to assign Batches/Serials to them.
+    const mappedLines = items.map((item, itemKey) => {
       console.log("getDocumentLines - itemKey: ", itemKey, item.LineNum);
       //const existingLineNums = items.map(line => line.LineNum);
 
@@ -412,10 +414,10 @@ export const getDocumentLines = (
         CostingCode: storeLocation,
         Quantity: Math.floor(item.Quantity),
         ...(isGrossPriceEnabled ? {
-          GrossPrice: item.Price,
-          PriceAfterVAT: item.TotalPriceWithTax,
+          GrossPrice: Number(item.Price),
+          PriceAfterVAT: Number(item.TotalPriceWithTax),
         } : {
-          Price: item.Price,
+          Price: Number(item.Price),
         }),
         DiscountPercent: getValidNumber(item.Discount, 0, true),
         VatGroup: item.VatGroup,
@@ -423,9 +425,11 @@ export const getDocumentLines = (
         //TaxTotal: item.TaxLocal,
         //LineTotal: item.TotalPrice,
 
-        BatchNumbers: batchNumbers,
-        SerialNumbers: serialNumbers,
-        U_DeliveryStatus: item.U_DeliveryStatus || "Delivered"
+        ...(batchNumbers.length > 0 && { BatchNumbers: batchNumbers }),
+        ...(serialNumbers.length > 0 && { SerialNumbers: serialNumbers }),
+        U_DeliveryStatus: item.U_DeliveryStatus || "Delivered",
+        ...(item.TreeType === 'S' && !item.isBomChild && { UnitPrice: Number(item.Price), Price: Number(item.Price) }),
+        TreeType: item.isBomChild ? "iIngredient" : (item.TreeType === 'S' ? "iSalesTree" : "iNotATree")
       };
 
       // Only include DocumentLinesBinAllocations if it has valid entries
@@ -437,7 +441,8 @@ export const getDocumentLines = (
       console.log("Mapped DocumentLine:", documentLine); // Debug log to verify U_DeliveryStatus
       return documentLine;
     });
-    return docLines;
+    
+    return mappedLines;
   }
   return;
 };

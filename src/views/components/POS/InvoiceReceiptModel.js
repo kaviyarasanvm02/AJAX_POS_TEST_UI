@@ -292,7 +292,7 @@ const InvoiceReceiptModel = (props) => {
                                 padding: "8px",
                               }}
                             >
-                              {parseFloat(line.NetUnitPrice)?.toFixed(2)}
+                              {!line.isBomChild && parseFloat(line.NetUnitPrice)?.toFixed(2)}
                             </td>
                             <td
                               style={{
@@ -308,7 +308,7 @@ const InvoiceReceiptModel = (props) => {
                                 padding: "8px",
                               }}
                             >
-                              {parseFloat(line.TotalPriceWithTax || 0)?.toFixed(
+                              {!line.isBomChild && parseFloat(line.TotalPriceWithTax || 0)?.toFixed(
                                 2
                               )}
                             </td>
