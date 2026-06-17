@@ -239,6 +239,20 @@ const ItemsTable = () => {
         TotalPriceWithTax: isGrossPriceEnabled ? priceAfterVat : totalPrice + taxAmount
       };
       updateSalesItem(index, updatedItem);
+
+      // --- NEW LOGIC: Automatically update BOM child item quantities ---
+      if (item.TreeType === 'S') {
+        salesItems.forEach((childItem, childIndex) => {
+          if (childItem.isBomChild && childItem.parentItemCode === item.ItemCode) {
+            const newChildQuantity = parseFloat(childItem.BaseBomQuantity || 1) * quantity;
+            const updatedChild = {
+              ...childItem,
+              Quantity: newChildQuantity
+            };
+            updateSalesItem(childIndex, updatedChild);
+          }
+        });
+      }
     }
   }
 
