@@ -50,3 +50,4 @@ src/views/components/POS/BatchSerialItemsModal/_old/
 src/views/common-utils/_old
 powershell_scripts/_old/
 public/_old/
+.env*
