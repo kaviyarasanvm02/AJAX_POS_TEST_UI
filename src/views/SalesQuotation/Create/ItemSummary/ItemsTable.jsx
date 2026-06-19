@@ -39,7 +39,8 @@ const ItemsTable = () => {
       let childCount = 0;
       // Count how many children immediately follow the parent
       for (let i = key + 1; i < salesQuotationItems.length; i++) {
-        if (salesQuotationItems[i].isBomChild) {
+        const childItem = salesQuotationItems[i];
+        if (childItem.isBomChild || childItem.TreeType === 'I' || childItem.TreeType === 'iIngredient') {
           childCount++;
         } else {
           break;
@@ -252,6 +253,25 @@ const ItemsTable = () => {
         TotalPriceWithTax: isGrossPriceEnabled ? priceAfterVat : totalPrice + taxAmount,
       };
       updateSalesQuotationItem(index, updatedItem);
+
+      // --- NEW LOGIC: Automatically update BOM child item quantities ---
+      // Use position-based matching (children immediately following the parent)
+      // to correctly handle multiple instances of the same BOM parent.
+      if (item.TreeType === 'S' || item.TreeType === 'T') {
+        for (let i = index + 1; i < salesQuotationItems.length; i++) {
+          const childItem = salesQuotationItems[i];
+          if (childItem.isBomChild || childItem.TreeType === 'I' || childItem.TreeType === 'iIngredient') {
+            const newChildQuantity = parseFloat(childItem.BaseBomQuantity || 1) * quantity;
+            const updatedChild = {
+              ...childItem,
+              Quantity: newChildQuantity
+            };
+            updateSalesQuotationItem(i, updatedChild);
+          } else {
+            break; // Stop at the first non-child item
+          }
+        }
+      }
     }
   }
 
@@ -332,10 +352,12 @@ const ItemsTable = () => {
           </tr>
         </thead>
         <tbody>
-          {salesQuotationItems.map((item, key) => (
-            <tr key={item.ItemCode + item.WhsCode}
+          {salesQuotationItems.map((item, key) => {
+            const isBomChild = item.isBomChild || item.TreeType === 'I' || item.TreeType === 'iIngredient';
+            return (
+            <tr key={item.ItemCode + "_" + item.WhsCode + "_" + key}
               style={{
-                backgroundColor: item.isBomChild 
+                backgroundColor: isBomChild 
                   ? "#f2f2f2" // grey background for BOM children
                   : item.FCCCItem
                     ? "rgb(255 165 0 / 15%)"
@@ -370,7 +392,7 @@ const ItemsTable = () => {
                 <div style={{ position: "relative", display: "inline-block", minWidth: "120px" }}>
                   <InputGroup size="sm">
                     <Input size="sm" type="number" value={round(item.Quantity, PRECISION)}
-                      disabled={item.isBomChild}
+                      disabled={isBomChild}
                       onChange={(e) => handleQuantityChange(key, item, e.target.value)}
                     //style={{ margin: "5px" }}
                     />
@@ -421,14 +443,14 @@ const ItemsTable = () => {
               {/* <td>{item.TaxPercent ? item.TaxPercent : "0.00"} %</td>
               <td>{currencySymbols[systemCurrency]} {round(item[taxProp], PRECISION)}</td> */}
               <td>
-                {!item.isBomChild && (
+                {!isBomChild && (
                 <div style={{ position: "relative", display: "inline-block" }}>
                   <InputGroup size="sm">
                     <Input
                       size="sm"
                       // style={{ width: "70%" }}
                       type="number"
-                      disabled={item.FCCCItem || item.PriceListName?.includes("Lock Price") || item.DiscApplied === "Y" || item.isBomChild}
+                      disabled={item.FCCCItem || item.PriceListName?.includes("Lock Price") || item.DiscApplied === "Y" || isBomChild}
                       value={item.Discount}
                       onChange={(e) => handleDiscountChange(key, item, e.target.value)}
                     />
@@ -450,20 +472,20 @@ const ItemsTable = () => {
                 </div>
                 )}
               </td>
-              <td>{!item.isBomChild && `${currencySymbols[systemCurrency]} ${round(item.DiscountAmount, PRECISION)}`}</td>
+              <td>{!isBomChild && `${currencySymbols[systemCurrency]} ${round(item.DiscountAmount, PRECISION)}`}</td>
               {/* Price per `quantity` after the tax is added and discount subtracted */}
-              <td>{!item.isBomChild && `${currencySymbols[systemCurrency]} ${round(item.NetUnitPrice, TOTAL_AMT_PRECISION)}`}</td>
+              <td>{!isBomChild && `${currencySymbols[systemCurrency]} ${round(item.NetUnitPrice, TOTAL_AMT_PRECISION)}`}</td>
               {/* <td>{currencySymbols[systemCurrency]} {round(item.TotalPrice, PRECISION)}</td> */}
-              <td>{!item.isBomChild && `${currencySymbols[systemCurrency]} ${isGrossPriceEnabled ? round(item.TotalPriceWithTax * item.Quantity, TOTAL_AMT_PRECISION) : round(item.TotalPriceWithTax, TOTAL_AMT_PRECISION)}`}</td>
+              <td>{!isBomChild && `${currencySymbols[systemCurrency]} ${isGrossPriceEnabled ? round(item.TotalPriceWithTax * item.Quantity, TOTAL_AMT_PRECISION) : round(item.TotalPriceWithTax, TOTAL_AMT_PRECISION)}`}</td>
               <td style={{ minWidth: "200px", width: "28%" }}>
-                {!item.isBomChild && (
+                {!isBomChild && (
                   <FormGroup className="mt-1 mb-3"> <Input size="sm" type="textarea" value={item.FreeText} rows="1"
                     onChange={(e) => handleCommentChange(key, item, e.target.value)}
                   /> </FormGroup>
                 )}
               </td>
               <td>
-                {!item.isBomChild && (
+                {!isBomChild && (
                   <span onClick={() => handleDelete(key)}>
                     <FontAwesomeIcon icon={faTrashCan} size={"2x"} className="text-danger cursor-pointer" />
                   </span>
@@ -477,7 +499,8 @@ const ItemsTable = () => {
                 {/* <i className="fa fa-trash text-red" /> */}
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
         <tfoot>
           <tr className="font-weight-700">

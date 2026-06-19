@@ -521,16 +521,8 @@ export default class BatchSerialItemsModal extends React.PureComponent {
                 }
                 // isTheScannedItemValid = true;
               }
-              else {
-                this.setState({
-                  successMsg: "",
-                  warningMsg: "Required quantity has already been added for Item " + itemsList[i].ItemCode,
-                  batchSerialNo: ""
-                });
-                this.clearToastMessage("warningMsg");
-                // return false;
-                break;
-              }
+              // If this instance of the item is already fully allocated, just continue to the next one
+              // in case there are multiple instances of the same ItemCode.
             }
           }
           if (!isTheScannedItemValid) {
@@ -540,6 +532,14 @@ export default class BatchSerialItemsModal extends React.PureComponent {
               batchSerialNo: ""
             });
             // this.clearToastMessage("warningMsg");
+          }
+          else if (!isTheScannedBinAdded && !isTheScannedItemAdded) {
+            this.setState({
+              successMsg: "",
+              warningMsg: "Required quantity has already been added for Item " + scannedBatchSerialRec.ItemCode,
+              batchSerialNo: ""
+            });
+            this.clearToastMessage("warningMsg");
           }
           else if (isTheScannedItemValid && (isTheScannedBinAdded || isTheScannedItemAdded)) {
             console.log("isTheScannedItemValid - itemsList: " + JSON.stringify(itemsList));
@@ -1013,7 +1013,7 @@ export default class BatchSerialItemsModal extends React.PureComponent {
                         //Show only the Batch & Serial items (hide Normal & Labor items)
                         if (item.ManBtchNum === "Y" || item.ManSerNum === "Y") {
                           return (
-                            <tr key={item.ItemCode}
+                            <tr key={item.ItemCode + "_" + key}
                               className="neo-tr"
                               style={this.state.itemRowEffect[key]} /** {{cursor:"pointer"}}  */
                               onClick={

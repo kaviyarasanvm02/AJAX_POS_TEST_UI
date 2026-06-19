@@ -241,17 +241,21 @@ const ItemsTable = () => {
       updateSalesItem(index, updatedItem);
 
       // --- NEW LOGIC: Automatically update BOM child item quantities ---
+      // Use position-based matching (children immediately following the parent)
+      // to correctly handle multiple instances of the same BOM parent.
       if (item.TreeType === 'S') {
-        salesItems.forEach((childItem, childIndex) => {
-          if (childItem.isBomChild && childItem.parentItemCode === item.ItemCode) {
-            const newChildQuantity = parseFloat(childItem.BaseBomQuantity || 1) * quantity;
+        for (let i = index + 1; i < salesItems.length; i++) {
+          if (salesItems[i].isBomChild) {
+            const newChildQuantity = parseFloat(salesItems[i].BaseBomQuantity || 1) * quantity;
             const updatedChild = {
-              ...childItem,
+              ...salesItems[i],
               Quantity: newChildQuantity
             };
-            updateSalesItem(childIndex, updatedChild);
+            updateSalesItem(i, updatedChild);
+          } else {
+            break; // Stop at the first non-child item
           }
-        });
+        }
       }
     }
   }
@@ -335,7 +339,7 @@ const ItemsTable = () => {
         <tbody>
           {Array.isArray(salesItems) && salesItems.map((item, key) => (
             <tr
-              key={item.ItemCode + item.WhsCode}
+              key={item.ItemCode + "_" + item.WhsCode + "_" + key}
               style={{
                 backgroundColor: item.isBomChild 
                   ? "#f2f2f2" // grey background for BOM children

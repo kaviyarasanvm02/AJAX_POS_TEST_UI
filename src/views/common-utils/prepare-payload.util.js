@@ -23,7 +23,7 @@ import { roundPrice } from "../common-utils/calculations.util.js";
  * @param {*} isCODCustomer
  * @param {*} oneTimeCustomerDetails
  * @param {*} storeLocation
- * @returns
+ * @returnsbom
  */
 export const getInvoiceSQRequest = (
   cardCode,
@@ -441,7 +441,7 @@ export const getDocumentLines = (
       console.log("Mapped DocumentLine:", documentLine); // Debug log to verify U_DeliveryStatus
       return documentLine;
     });
-    
+
     return mappedLines;
   }
   return;
@@ -599,9 +599,9 @@ export const getIncomingPaymentRequest = (
     // but the actual cash paid might be higher (change handled separately)
     let appliedCash = cashPayment;
     if (cashPayment > dueAmount) {
-        appliedCash = dueAmount;
+      appliedCash = dueAmount;
     }
-    
+
     // In mixed payment, if other methods already covered part of it
     // This logic is a bit simplified, but essentially we want to add cash entry
     ipRequest.PaymentChecks.push({
